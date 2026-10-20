@@ -2,8 +2,8 @@ package com.example.projekt2;
 
 import android.content.Intent;
 import android.os.Bundle;
-
 import android.widget.Button;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -16,13 +16,12 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 public class MainActivity extends AppCompatActivity implements ElementListAdapter.OnItemClickListener {
     private ElementViewModel mElementViewModel;
-    public static final int NEW_ELEMENT_ACTIVITY_REQUEST_CODE = 1; //dodanie nowego elementu
-    public static final int EDIT_ELEMENT_ACTIVITY_REQUEST_CODE = 2; //edycja elementu
+    public static final int NEW_ELEMENT_ACTIVITY_REQUEST_CODE = 1;
+    public static final int EDIT_ELEMENT_ACTIVITY_REQUEST_CODE = 2;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         setContentView(R.layout.activity_main);
 
         Button deleteAllButton = findViewById(R.id.delete_all_button);
@@ -34,12 +33,8 @@ public class MainActivity extends AppCompatActivity implements ElementListAdapte
         recyclerView.setAdapter(adapter);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
 
-        //inicjalizacja elementviewmodel
         mElementViewModel = new ViewModelProvider(this).get(ElementViewModel.class);
-       //ustawienie obserwatora
-        // aktualizowanie adaptera gdy dane sie zmieniaja
         mElementViewModel.getAllElements().observe(this, adapter::setElements);
-
 
         FloatingActionButton fab = findViewById(R.id.fabMain);
         fab.setOnClickListener(view -> {
@@ -47,19 +42,19 @@ public class MainActivity extends AppCompatActivity implements ElementListAdapte
             startActivityForResult(intent, NEW_ELEMENT_ACTIVITY_REQUEST_CODE);
         });
 
-
         ItemTouchHelper itemTouchHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
             @Override
             public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
-                return false; // Nie obsługujemy przenoszenia.
+                return false;
             }
 
-            //przesuniecie
             @Override
             public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
                 int position = viewHolder.getAdapterPosition();
-                Element element = adapter.getElementAtPosition(position);
-                mElementViewModel.delete(element);
+                if (position != RecyclerView.NO_POSITION) {
+                    Element element = adapter.getElementAtPosition(position);
+                    mElementViewModel.delete(element);
+                }
             }
         });
         itemTouchHelper.attachToRecyclerView(recyclerView);
@@ -67,7 +62,6 @@ public class MainActivity extends AppCompatActivity implements ElementListAdapte
 
     @Override
     public void onItemClick(Element element) {
-        // obsługa kliknięcia w element
         Intent intent = new Intent(MainActivity.this, AddElementActivity.class);
         intent.putExtra(AddElementActivity.EXTRA_ID, element.getId());
         intent.putExtra(AddElementActivity.EXTRA_MANUFACTURER, element.getManufacturer());
@@ -77,24 +71,30 @@ public class MainActivity extends AppCompatActivity implements ElementListAdapte
         startActivityForResult(intent, EDIT_ELEMENT_ACTIVITY_REQUEST_CODE);
     }
 
-    //sprawdza czy nowy czy dodany element zostal
     @Override
     public void onActivityResult(int kodZadania, int kodZakonczenia, Intent data) {
         super.onActivityResult(kodZadania, kodZakonczenia, data);
 
+        // Zabezpieczenie przed crashem: dane przetwarzamy wyłącznie przy poprawnym zapisie
+        if (kodZakonczenia == RESULT_OK && data != null) {
+            String manufacturer = data.getStringExtra(AddElementActivity.EXTRA_MANUFACTURER);
+            String model = data.getStringExtra(AddElementActivity.EXTRA_MODEL);
+            String androidVersion = data.getStringExtra(AddElementActivity.EXTRA_ANDROID_VERSION);
+            String www = data.getStringExtra(AddElementActivity.EXTRA_WWW);
 
-        Element element = new Element(data.getStringExtra(AddElementActivity.EXTRA_MANUFACTURER),
-                data.getStringExtra(AddElementActivity.EXTRA_MODEL),
-                data.getStringExtra(AddElementActivity.EXTRA_ANDROID_VERSION),
-                data.getStringExtra(AddElementActivity.EXTRA_WWW));
+            Element element = new Element(manufacturer, model, androidVersion, www);
 
-        if (kodZadania == NEW_ELEMENT_ACTIVITY_REQUEST_CODE) {
-            //dodaje
-            mElementViewModel.insert(element);
-        } else {
-            element.setId(data.getIntExtra(AddElementActivity.EXTRA_ID, -1));
-            mElementViewModel.update(element);
+            if (kodZadania == NEW_ELEMENT_ACTIVITY_REQUEST_CODE) {
+                mElementViewModel.insert(element);
+                Toast.makeText(this, "Dodano nowe urządzenie", Toast.LENGTH_SHORT).show();
+            } else if (kodZadania == EDIT_ELEMENT_ACTIVITY_REQUEST_CODE) {
+                int id = data.getIntExtra(AddElementActivity.EXTRA_ID, -1);
+                if (id != -1) {
+                    element.setId(id);
+                    mElementViewModel.update(element);
+                    Toast.makeText(this, "Zaktualizowano urządzenie", Toast.LENGTH_SHORT).show();
+                }
+            }
         }
-
     }
 }
